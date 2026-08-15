@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS }  from "../main";
 import SettingsUtils from "./SettingsUtils";
 import WallpaperConfigUtils from "../WallpaperConfigUtils";
 import { openFilePicker } from "../FilePicker/filePicker";
+import { backdropModeEnabled, panelEffectsEnabled } from "../Styles/PanelEffects";
 
 const positions = new Map<number, string>([
   [100, 'Right'],
@@ -28,6 +29,8 @@ export class SettingsApp extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    const backdropMode = backdropModeEnabled(this.plugin.settings);
+    const panelMode = panelEffectsEnabled(this.plugin.settings);
     const setting = new Setting(containerEl)
       .setName("Wallpaper source")
       .setDesc("Select an image, GIF, or video file to use as your wallpaper");
@@ -437,15 +440,17 @@ export class SettingsApp extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Wallpaper opacity")
       .setDesc(
-        "Controls the transparency level of the wallpaper (0% = fully transparent, 100% = fully visible)"
+        panelMode
+          ? "Replaced by the per-area tint opacity while per-panel effects are enabled (see the Panel effects tab)"
+          : "Controls the transparency level of the wallpaper (0% = fully transparent, 100% = fully visible)"
       )
       .addExtraButton((button) => {
         button
          .setIcon("rotate-ccw")
          .setTooltip("Reset")
          .onClick(async () => {
-            if (this.plugin.settings.AdnvOpend) return;
-            
+            if (backdropMode) return;
+
             this.plugin.settings.currentWallpaper.opacity = DEFAULT_SETTINGS.currentWallpaper.opacity;
             await this.plugin.saveSettings();
             for (const win of this.plugin.windows) {
@@ -460,11 +465,11 @@ export class SettingsApp extends PluginSettingTab {
           cls: "setting-item-description",
         });
 
-        const initialValue = this.plugin.settings.AdnvOpend
+        const initialValue = backdropMode
           ? 100
           : this.plugin.settings.currentWallpaper.opacity;
 
-        if (this.plugin.settings.AdnvOpend) {
+        if (backdropMode) {
           slider.setDisabled(true);
           valueEl.textContent = ` 100%`;
         }
@@ -472,10 +477,10 @@ export class SettingsApp extends PluginSettingTab {
         slider
           .setLimits(0, 80, 1)
           .setValue(initialValue)
-          .setDisabled(this.plugin.settings.AdnvOpend)
+          .setDisabled(backdropMode)
           .setInstant(true)
           .onChange(async (v) => {
-            if (!this.plugin.settings.AdnvOpend) {
+            if (!backdropMode) {
               this.plugin.settings.currentWallpaper.opacity = v;
               valueEl.textContent = ` ${v}%`;
               this.plugin.debouncedApplyWallpaper();
@@ -486,7 +491,11 @@ export class SettingsApp extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Blur radius")
-      .setDesc("Applies a blur effect to the wallpaper in pixels")
+      .setDesc(
+        panelMode
+          ? "Base blur for the whole wallpaper, in pixels. Per-area blur from the Panel effects tab stacks on top of this, so keep it at 0 for areas that should stay sharp"
+          : "Applies a blur effect to the wallpaper in pixels"
+      )
       .addExtraButton((button) => {
         button
          .setIcon("rotate-ccw")
@@ -584,14 +593,16 @@ export class SettingsApp extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Layer position (z‑index)")
       .setDesc(
-        "Determines the stacking order: higher values bring the wallpaper closer to the front"
+        panelMode
+          ? "Locked while per-panel effects are enabled: the wallpaper has to stay behind the interface for panel blur to work"
+          : "Determines the stacking order: higher values bring the wallpaper closer to the front"
       )
       .addExtraButton((button) => {
         button
          .setIcon("rotate-ccw")
          .setTooltip("Reset")
          .onClick(async () => {
-            if (!this.plugin.settings.AdnvOpend) {
+            if (!backdropMode) {
               this.plugin.settings.currentWallpaper.zIndex = DEFAULT_SETTINGS.currentWallpaper.zIndex;
               await this.plugin.saveSettings();
               for (const win of this.plugin.windows) {
@@ -610,9 +621,9 @@ export class SettingsApp extends PluginSettingTab {
           .setInstant(true)
           .setLimits(-10, 100, 1)
           .setValue(this.plugin.settings.currentWallpaper.zIndex)
-          .setDisabled(this.plugin.settings.AdnvOpend)
+          .setDisabled(backdropMode)
           .onChange(async (v) => {
-            if (!this.plugin.settings.AdnvOpend) {
+            if (!backdropMode) {
               this.plugin.settings.currentWallpaper.zIndex = v;
               valueEl.textContent = ` ${v}`;
               this.plugin.debouncedApplyWallpaper();

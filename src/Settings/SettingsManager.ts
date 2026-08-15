@@ -3,13 +3,15 @@ import type LiveWallpaperPlugin from "../main";
 import { SettingsApp } from "./Settings";
 import { ScheduledApp } from "./ScheduledWallpaperSettings";
 import { TransparencySettingsTab as TransparencySettingsApp } from "./TransparencySettings";
+import { PanelEffectsSettingsTab } from "./PanelEffectsSettings";
 
 export class LiveWallpaperSettingManager extends PluginSettingTab {
   plugin: LiveWallpaperPlugin;
   private readonly regularTab: SettingsApp;
   private readonly scheduledTab: ScheduledApp;
   private readonly transparencyTab: TransparencySettingsApp;
-  private activeTab: "regular" | "transparency" | "dynamic" | "experimental";
+  private readonly panelEffectsTab: PanelEffectsSettingsTab;
+  private activeTab: "regular" | "transparency" | "panels" | "dynamic" | "experimental";
 
   constructor(app: App, plugin: LiveWallpaperPlugin) {
     super(app, plugin);
@@ -17,6 +19,7 @@ export class LiveWallpaperSettingManager extends PluginSettingTab {
     this.regularTab = new SettingsApp(app, plugin);
     this.scheduledTab = new ScheduledApp(app, plugin);
     this.transparencyTab = new TransparencySettingsApp(app, plugin);
+    this.panelEffectsTab = new PanelEffectsSettingsTab(app, plugin);
     this.activeTab = "regular";
   }
 
@@ -55,7 +58,16 @@ export class LiveWallpaperSettingManager extends PluginSettingTab {
             this.activeTab = "transparency";
             this.display();
           });
-      });      
+      })
+      .addButton((button) => {
+        button
+          .setButtonText("Panel effects")
+          .setClass(this.activeTab === "panels" ? "mod-cta" : "mod-off")
+          .onClick(() => {
+            this.activeTab = "panels";
+            this.display();
+          });
+      });
 
     const contentContainer = containerEl.createDiv({
       cls: "live-wallpaper-settings-content",
@@ -68,7 +80,11 @@ export class LiveWallpaperSettingManager extends PluginSettingTab {
     else if (this.activeTab === "transparency") {
       this.transparencyTab.containerEl = contentContainer;
       this.transparencyTab.display();
-    } 
+    }
+    else if (this.activeTab === "panels") {
+      this.panelEffectsTab.containerEl = contentContainer;
+      this.panelEffectsTab.display();
+    }
     else {
       this.scheduledTab.containerEl = contentContainer;
       this.scheduledTab.display();

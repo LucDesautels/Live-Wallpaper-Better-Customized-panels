@@ -1,6 +1,9 @@
 import { LoadOrUnloadChanges } from './Styles/TextArenaStyles';
 import { toggleModalStyles, RemoveModalStyles } from './Styles/ModalStyles';
 import { applyBackgroundColor, clearBackgroundColor } from './Styles/BackgroundColor';
+import { applyPanelEffects, removePanelEffects, normalizePanelEffects, backdropModeEnabled } from './Styles/PanelEffects';
+import { defaultPanelEffects } from './Styles/PanelRegions';
+import type { PanelEffect } from './Styles/PanelRegions';
 import { removeAllExcept, removeUnusedFilesInFolder,  } from './FilePicker/fileUtils';
 import { prependHistory, trimHistory } from './FilePicker/historyManager';
 import { getFileArrayBuffer } from './FilePicker/fileManager';
@@ -62,6 +65,12 @@ interface ModalStyleSettings {
 export interface TextArenaEntry {
   attribute: string;
 }
+export interface PanelEffectsSettings {
+  enabled: boolean;
+  forceTransparentUI: boolean;
+  tintColor: string;
+  panels: Record<string, PanelEffect>;
+}
 export interface HistoryEntry {
   path: string;
   type: 'image' | 'video' | 'gif';
@@ -98,7 +107,8 @@ export interface LiveWallpaperPluginSettings {
   mobileBackgroundWidth: string;
   mobileBackgroundHeight: string; 
   AdnvOpend: boolean;
-  modalStyle: ModalStyleSettings; 
+  panelEffects: PanelEffectsSettings;
+  modalStyle: ModalStyleSettings;
   TextArenas: TextArenaEntry[]; 
   Color: string;
   INBUILD: boolean;
@@ -120,6 +130,13 @@ export const DEFAULT_SETTINGS: LiveWallpaperPluginSettings = {
   mobileBackgroundWidth: '100vw',
   mobileBackgroundHeight: '100vh',
   AdnvOpend: false,
+
+  panelEffects: {
+    enabled: false,
+    forceTransparentUI: true,
+    tintColor: "#000000",
+    panels: defaultPanelEffects(),
+  },
 
   modalStyle: {
     effect: 'blur+dim',
@@ -218,8 +235,9 @@ export default class LiveWallpaperPlugin extends Plugin {
     ChangeWallpaperContainer(doc,{width: this.settings.mobileBackgroundWidth,height: this.settings.mobileBackgroundHeight});
     removeExistingWallpaperElements(doc);
     await toggleModalStyles(doc,this);
+    applyPanelEffects(doc,this.settings);
 
-    const newContainer = createWallpaperContainer(doc,this.settings.currentWallpaper,this.settings.AdnvOpend);
+    const newContainer = createWallpaperContainer(doc,this.settings.currentWallpaper,backdropModeEnabled(this.settings));
     const appContainer = doc.querySelector('.app-container');
     if (appContainer) appContainer.insertAdjacentElement('beforebegin', newContainer);
     else doc.body.appendChild(newContainer);
@@ -257,6 +275,7 @@ export default class LiveWallpaperPlugin extends Plugin {
       win.document.body.classList.remove('live-wallpaper-active');
       await clearBackgroundColor(win.document);
       RemoveModalStyles(win.document);
+      removePanelEffects(win.document);
       LoadOrUnloadChanges(win.document,this.settings.TextArenas,false);
       SettingsUtils.disableReposition(win);
     }
@@ -269,12 +288,13 @@ export default class LiveWallpaperPlugin extends Plugin {
     {
       const loaded = await this.loadData();
       this.settings = { ...DEFAULT_SETTINGS, ...loaded };
-    } 
-    catch (e) 
+    }
+    catch (e)
     {
       console.error("Live Wallpaper Plugin – loadSettings error:", e);
       this.settings = { ...DEFAULT_SETTINGS };
     }
+    this.settings.panelEffects = normalizePanelEffects(this.settings.panelEffects);
   }
 
   async saveSettings() {
@@ -305,7 +325,7 @@ export default class LiveWallpaperPlugin extends Plugin {
   public async CreateMedia(doc: Document)
   {
     removeExistingWallpaperElements(doc);
-    const newContainer = createWallpaperContainer(doc,this.settings.currentWallpaper,this.settings.AdnvOpend);
+    const newContainer = createWallpaperContainer(doc,this.settings.currentWallpaper,backdropModeEnabled(this.settings));
     const newMedia = await createMediaElement(doc,this);
     if (newMedia) {
       newMedia.id = 'live-wallpaper-media';

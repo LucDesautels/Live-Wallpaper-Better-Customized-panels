@@ -95,3 +95,54 @@ body.is-mobile .menu{
 .live-wallpaper-settings-nav .setting-button {
   flex-shrink: 0;
 }
+
+.live-wallpaper-panel-intro {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin: 0 0 0.75rem 0;
+}
+
+.live-wallpaper-panel-region {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  margin-bottom: 0.5rem;
+}
+
+.live-wallpaper-panel-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  user-select: none;
+}
+
+.live-wallpaper-panel-summary:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.live-wallpaper-panel-title {
+  font-weight: var(--font-semibold);
+}
+
+.live-wallpaper-panel-values {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-left: auto;
+}
+
+.live-wallpaper-panel-body {
+  padding: 0 0.7rem;
+}
+
+.live-wallpaper-panel-body .setting-item {
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+.live-wallpaper-slider-value {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  min-width: 3.2rem;
+  text-align: right;
+}

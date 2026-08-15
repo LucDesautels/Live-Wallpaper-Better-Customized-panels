@@ -4,6 +4,7 @@ import { applyContainerEffects } from './wallpaperDom';
 import { createMediaElement } from './wallpaperMedia';
 import { Notice } from 'obsidian';
 import SettingsUtils from "../Settings/SettingsUtils";
+import { backdropModeEnabled } from "../Styles/PanelEffects";
 export default class WallpaperApplier {
 	public static async applyWallpaper(plugin: LiveWallpaperPlugin,skipConfigReload = false,doc: Document): Promise<boolean> {
         const config = await GetConfig(plugin, skipConfigReload);
@@ -29,7 +30,7 @@ export default class WallpaperApplier {
 		const container = doc.getElementById("live-wallpaper-container") as HTMLDivElement;
 		let media = doc.getElementById("live-wallpaper-media") as | HTMLImageElement | HTMLVideoElement;
 		if (container && media) {
-			applyContainerEffects(container,plugin.settings.currentWallpaper,plugin.settings.AdnvOpend);
+			applyContainerEffects(container,plugin.settings.currentWallpaper,backdropModeEnabled(plugin.settings));
 			if (media.tagName === "VIDEO") {
 				const video = media as HTMLVideoElement;
 				video.playbackRate = plugin.settings.currentWallpaper.playbackSpeed;

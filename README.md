@@ -39,6 +39,48 @@ by adding animated or static backgrounds to your notes.
   
 ---
 
+## Panel Effects (per-area blur, tint, brightness, contrast)
+
+Instead of one blur value for the whole wallpaper, every part of the interface can get its own
+treatment. Open **Settings → Live Background → Panel effects** and turn on *Enable per-panel effects*.
+
+Each area below has its own **blur radius**, **tint opacity**, **brightness** and **contrast**:
+
+| Area | Selector it targets | Default blur |
+| --- | --- | --- |
+| Note area (canvas) | `.workspace-split.mod-root .workspace-leaf-content` | 0 px |
+| Tab bar | `.workspace-split.mod-root .workspace-tab-header-container` | 4 px |
+| Window title bar | `.titlebar` | 4 px |
+| Left ribbon (icon bar) | `.workspace-ribbon.mod-left` | 8 px |
+| Left sidebar (files, search) | `.workspace-split.mod-left-split`, `.workspace-drawer.mod-left` | 4 px |
+| Right sidebar (outline, backlinks) | `.workspace-split.mod-right-split`, `.workspace-drawer.mod-right` | 4 px |
+| Right ribbon | `.workspace-ribbon.mod-right` | 8 px |
+| Status bar | `.status-bar` | 4 px |
+| Modals and dialogs | `.modal`, `.prompt` | 12 px |
+| Menus, popovers and suggestions | `.menu`, `.suggestion-container`, `.hover-popover` | 8 px |
+
+How it works:
+
+- The effects are `backdrop-filter` layers, so each area filters the wallpaper *behind itself* only.
+  Text stays perfectly sharp — only the wallpaper under it is blurred.
+- **Tint opacity** lays the tint colour over the wallpaper in that area: `0%` shows the wallpaper
+  untouched, `100%` hides it completely. This replaces the global *Wallpaper opacity* slider while
+  per-panel effects are on.
+- **Make the interface transparent** clears the theme's own panel backgrounds so the wallpaper is
+  actually visible through them. Leave it on unless you already handle transparency yourself in the
+  *Transparency settings* tab.
+- The wallpaper is moved behind the interface at full opacity while this mode is on, so the
+  *Wallpaper opacity* and *Layer position (z-index)* sliders are locked.
+- The **base layer** (the global blur/brightness/contrast from *General settings*, mirrored at the
+  top of the Panel effects tab) still applies underneath every area. Keep **base blur at 0** if you
+  want areas set to `0px` to stay sharp.
+- Turning an area off leaves it without a tint or blur of its own.
+
+> **Performance:** every enabled area is a live GPU filter. With a video wallpaper on a weaker
+> machine, reduce the number of enabled areas or the blur radii if you notice the UI getting sluggish.
+
+---
+
 ## Transparency Settings
 
 *Advanced customization may require CSS knowledge.*
