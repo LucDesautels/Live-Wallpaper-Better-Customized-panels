@@ -1,8 +1,8 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
 import type LiveWallpaperPlugin from "../main";
-import { PANEL_REGIONS, defaultPanelEffects } from "../Styles/PanelRegions";
+import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule } from "../Styles/PanelRegions";
 import type { PanelEffect, PanelRegionDef } from "../Styles/PanelRegions";
-import { applyPanelEffects, removePanelEffects, normalizePanelEffects } from "../Styles/PanelEffects";
+import { applyPanelEffects, removePanelEffects, normalizePanelEffects, tagFileRules } from "../Styles/PanelEffects";
 import WallpaperApplier from "../Wallpaper/WallpaperApplier";
 
 type PanelField = "blur" | "opacity" | "brightness" | "contrast";
@@ -69,6 +69,7 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
     for (const win of this.plugin.windows) {
       applyPanelEffects(win.document, this.plugin.settings);
     }
+    tagFileRules(this.plugin);
     this.plugin.debouncedSave();
   }
 
@@ -175,6 +176,8 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
     for (const region of PANEL_REGIONS) {
       this.renderRegion(containerEl, region);
     }
+
+    this.renderFileRules(containerEl);
   }
 
   /**
@@ -254,25 +257,7 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
         });
       });
 
-    for (const spec of SLIDERS) {
-      const setting = new Setting(body).setName(spec.name).setDesc(spec.desc);
-      setting.addSlider((slider) => {
-        slider
-          .setInstant(true)
-          .setLimits(spec.min, spec.max, spec.step)
-          .setValue(panel[spec.field])
-          .onChange(async (value) => {
-            panel[spec.field] = value;
-            valueEl.setText(`${value}${spec.unit}`);
-            summaryValues.setText(this.summaryText(panel));
-            this.refresh();
-          });
-      });
-      const valueEl = setting.controlEl.createSpan({
-        cls: "live-wallpaper-slider-value",
-        text: `${panel[spec.field]}${spec.unit}`,
-      });
-    }
+    this.renderSliders(body, panel, summaryValues);
 
     new Setting(body).addButton((btn) => {
       btn
@@ -280,6 +265,130 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
         .setIcon("rotate-ccw")
         .onClick(async () => {
           config.panels[region.id] = { ...region.defaults };
+          this.refresh();
+          this.display();
+        });
+    });
+  }
+
+  private renderSliders(body: HTMLElement,target: PanelEffect,summaryValues: HTMLElement) {
+    for (const spec of SLIDERS) {
+      const setting = new Setting(body).setName(spec.name).setDesc(spec.desc);
+      setting.addSlider((slider) => {
+        slider
+          .setInstant(true)
+          .setLimits(spec.min, spec.max, spec.step)
+          .setValue(target[spec.field])
+          .onChange(async (value) => {
+            target[spec.field] = value;
+            valueEl.setText(`${value}${spec.unit}`);
+            summaryValues.setText(this.summaryText(target));
+            this.refresh();
+          });
+      });
+      const valueEl = setting.controlEl.createSpan({
+        cls: "live-wallpaper-slider-value",
+        text: `${target[spec.field]}${spec.unit}`,
+      });
+    }
+  }
+
+  private renderFileRules(containerEl: HTMLElement) {
+    const config = this.plugin.settings.panelEffects;
+
+    new Setting(containerEl).setName("Per-file overrides").setHeading();
+
+    containerEl.createEl("p", {
+      cls: "live-wallpaper-panel-intro",
+      text:
+        "Give individual notes or canvases their own look, overriding the areas above. " +
+        "The first rule that matches an open file wins, so put the specific ones first. " +
+        "On a canvas the override lands on the cards; the board keeps its own setting.",
+    });
+
+    const patterns = containerEl.createEl("p", { cls: "live-wallpaper-panel-intro" });
+    patterns.appendText("Patterns: ");
+    patterns.createEl("code", { text: "Work/Dashboard.canvas" });
+    patterns.appendText(" one file · ");
+    patterns.createEl("code", { text: "Work/" });
+    patterns.appendText(" a whole folder · ");
+    patterns.createEl("code", { text: "*.canvas" });
+    patterns.appendText(" every file of a type · ");
+    patterns.createEl("code", { text: "Log.md" });
+    patterns.appendText(" by name in any folder.");
+
+    config.fileRules.forEach((rule, index) => {
+      const key = `rule:${index}`;
+      const details = containerEl.createEl("details", {
+        cls: "live-wallpaper-panel-region",
+      });
+      details.open = this.openRegions.has(key);
+      details.addEventListener("toggle", () => {
+        if (details.open) this.openRegions.add(key);
+        else this.openRegions.delete(key);
+      });
+
+      const summary = details.createEl("summary", {
+        cls: "live-wallpaper-panel-summary",
+      });
+      const title = summary.createSpan({
+        cls: "live-wallpaper-panel-title",
+        text: rule.pattern.trim() || "New rule",
+      });
+      const summaryValues = summary.createSpan({
+        cls: "live-wallpaper-panel-values",
+        text: this.summaryText(rule),
+      });
+
+      const body = details.createDiv({ cls: "live-wallpaper-panel-body" });
+
+      new Setting(body)
+        .setName("File or folder")
+        .setDesc("Vault-relative path, folder ending in a slash, or a * pattern.")
+        .addText((text) => {
+          text
+            .setPlaceholder("Work/Dashboard.canvas")
+            .setValue(rule.pattern)
+            .onChange(async (value) => {
+              rule.pattern = value;
+              title.setText(value.trim() || "New rule");
+              this.refresh();
+            });
+        })
+        .addExtraButton((btn) => {
+          btn
+            .setIcon("cross")
+            .setTooltip("Remove this rule")
+            .onClick(async () => {
+              config.fileRules.splice(index, 1);
+              this.openRegions.delete(key);
+              this.refresh();
+              this.display();
+            });
+        });
+
+      new Setting(body)
+        .setName("Rule active")
+        .setDesc("Turn off to keep the rule around without applying it.")
+        .addToggle((toggle) => {
+          toggle.setValue(rule.enabled).onChange(async (value) => {
+            rule.enabled = value;
+            summaryValues.setText(this.summaryText(rule));
+            this.refresh();
+          });
+        });
+
+      this.renderSliders(body, rule, summaryValues);
+    });
+
+    new Setting(containerEl).addButton((btn) => {
+      btn
+        .setButtonText("Add file rule")
+        .setIcon("plus")
+        .setCta()
+        .onClick(async () => {
+          config.fileRules.push(defaultFileRule());
+          this.openRegions.add(`rule:${config.fileRules.length - 1}`);
           this.refresh();
           this.display();
         });

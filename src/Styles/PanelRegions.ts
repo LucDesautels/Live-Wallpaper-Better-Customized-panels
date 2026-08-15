@@ -23,10 +23,39 @@ function effect(blur: number,opacity: number,brightness = 100,contrast = 100,ena
 
 export const PANEL_REGIONS: PanelRegionDef[] = [
   {
-    id: "editor",
-    name: "Note area (canvas)",
-    desc: "The main editing/reading surface where your notes are shown.",
-    selectors: [".workspace-split.mod-root .workspace-leaf-content"],
+    id: "notes",
+    name: "Markdown notes",
+    desc: "The editing/reading surface of a normal note.",
+    selectors: ['.workspace-split.mod-root .workspace-leaf-content[data-type="markdown"]'],
+    defaults: effect(0, 30),
+  },
+  {
+    id: "canvasBoard",
+    name: "Canvas board background",
+    desc: "The empty board a canvas file is drawn on, behind the cards.",
+    selectors: [".workspace-split.mod-root .canvas-wrapper"],
+    defaults: effect(0, 20),
+  },
+  {
+    id: "canvasCards",
+    name: "Canvas cards (nodes)",
+    desc: "The individual cards sitting on a canvas board.",
+    selectors: [".workspace-split.mod-root .canvas-node-container"],
+    innerSelectors: [
+      ".canvas-node-content",
+      ".canvas-node-content.markdown-embed",
+      ".canvas-node-content .markdown-embed-content",
+      ".canvas-node-content .markdown-preview-view",
+    ],
+    defaults: effect(8, 55),
+  },
+  {
+    id: "otherViews",
+    name: "Other views (PDF, graph, bases…)",
+    desc: "Any other kind of tab opened in the main area.",
+    selectors: [
+      '.workspace-split.mod-root .workspace-leaf-content:not([data-type="markdown"]):not([data-type="canvas"])',
+    ],
     defaults: effect(0, 30),
   },
   {
@@ -102,6 +131,15 @@ export const PANEL_REGIONS: PanelRegionDef[] = [
     defaults: effect(8, 60),
   },
 ];
+
+/** A per-file override, matched against the vault-relative path of the open file. */
+export interface FileRule extends PanelEffect {
+  pattern: string;
+}
+
+export function defaultFileRule(): FileRule {
+  return { pattern: "", enabled: true, blur: 8, opacity: 55, brightness: 100, contrast: 100 };
+}
 
 export function defaultPanelEffects(): Record<string, PanelEffect> {
   const panels: Record<string, PanelEffect> = {};

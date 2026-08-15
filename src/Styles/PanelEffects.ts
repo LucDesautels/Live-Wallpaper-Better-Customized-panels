@@ -1,9 +1,14 @@
+import type LiveWallpaperPlugin from "../main";
 import type { LiveWallpaperPluginSettings } from "../main";
-import { PANEL_REGIONS, defaultPanelEffects } from "./PanelRegions";
-import type { PanelEffect } from "./PanelRegions";
+import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule } from "./PanelRegions";
+import type { PanelEffect, FileRule } from "./PanelRegions";
 
 export const PANEL_STYLE_ID = "live-wallpaper-panel-effects";
 export const PANEL_BODY_CLASS = "live-wallpaper-panels";
+export const FILE_RULE_ATTR = "data-lw-rule";
+
+/** Where a file rule takes over from the generic region rules. */
+const RULE_ROOT = ".workspace-split.mod-root .workspace-leaf-content";
 
 /**
  * Elements that paint an opaque theme background between the wallpaper and a
@@ -99,6 +104,93 @@ function buildRegionRule(selectors: string[],panel: PanelEffect,tint: [number, n
 }`;
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Patterns are matched against the vault-relative path:
+ *   "Work/Dashboard.canvas"  exact file
+ *   "Work/"                  everything in that folder
+ *   "*.canvas"               every canvas file
+ *   "Dashboard.canvas"       matches by file name in any folder
+ */
+export function matchesPattern(path: string, pattern: string): boolean {
+  const pat = pattern.trim().toLowerCase().replace(/\\/g, "/");
+  if (!pat) return false;
+
+  const target = path.toLowerCase();
+  const name = target.slice(target.lastIndexOf("/") + 1);
+
+  if (pat.endsWith("/")) return target.startsWith(pat);
+
+  if (pat.includes("*")) {
+    const regex = new RegExp(`^${pat.split("*").map(escapeRegex).join(".*")}$`);
+    if (regex.test(target)) return true;
+    return !pat.includes("/") && regex.test(name);
+  }
+
+  if (target === pat) return true;
+  return !pat.includes("/") && name === pat;
+}
+
+/** Index of the first rule matching the path, or -1. Earlier rules win. */
+export function findMatchingRule(settings: LiveWallpaperPluginSettings,path: string | undefined): number {
+  const rules = settings.panelEffects?.fileRules;
+  if (!path || !rules) return -1;
+  return rules.findIndex((rule) => rule.enabled && matchesPattern(path, rule.pattern));
+}
+
+/**
+ * Stamps the matching rule index onto each open tab so the generated CSS can
+ * target individual files. Obsidian gives us no path attribute of its own.
+ */
+export function tagFileRules(plugin: LiveWallpaperPlugin) {
+  const active = panelEffectsEnabled(plugin.settings);
+
+  plugin.app.workspace.iterateAllLeaves((leaf) => {
+    const view = leaf.view as { containerEl?: HTMLElement; file?: { path?: string } } | undefined;
+    const container = view?.containerEl;
+    if (!container) return;
+
+    const target = container.closest(".workspace-leaf-content") ?? container;
+    const index = active ? findMatchingRule(plugin.settings, view?.file?.path) : -1;
+
+    if (index >= 0) target.setAttribute(FILE_RULE_ATTR, String(index));
+    else target.removeAttribute(FILE_RULE_ATTR);
+  });
+}
+
+export function clearFileRuleTags(doc: Document) {
+  doc.querySelectorAll(`[${FILE_RULE_ATTR}]`).forEach((el) => {
+    el.removeAttribute(FILE_RULE_ATTR);
+  });
+}
+
+function buildFileRuleCss(rules: FileRule[],tint: [number, number, number]): string[] {
+  const blocks: string[] = [];
+
+  rules.forEach((rule, index) => {
+    if (!rule.enabled || !rule.pattern.trim()) return;
+
+    // The extra body class outranks every region rule on the same element.
+    const base = `body.${PANEL_BODY_CLASS}.live-wallpaper-active ${RULE_ROOT}[${FILE_RULE_ATTR}="${index}"]`;
+    const filter = buildFilter(rule);
+    const alpha = clamp(rule.opacity, 0, 100, 0) / 100;
+
+    // On a canvas the cards are the surface being read, so the rule lands on
+    // them instead of the tab as a whole. Tinting both would double up.
+    blocks.push(`${base}:not([data-type="canvas"]),
+${base} .canvas-node-container {
+  background-color: rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha}) !important;
+  -webkit-backdrop-filter: ${filter} !important;
+  backdrop-filter: ${filter} !important;
+}`);
+  });
+
+  return blocks;
+}
+
 export function buildPanelEffectsCss(settings: LiveWallpaperPluginSettings): string {
   const config = settings.panelEffects;
   if (!config || !config.enabled) return "";
@@ -123,6 +215,9 @@ export function buildPanelEffectsCss(settings: LiveWallpaperPluginSettings): str
     }
     blocks.push(buildRegionRule(region.selectors, panel, tint));
   }
+
+  // Emitted last so a file rule wins any specificity tie with its region.
+  blocks.push(...buildFileRuleCss(config.fileRules || [], tint));
 
   return blocks.join("\n\n");
 }
@@ -158,17 +253,26 @@ export function normalizePanelEffects(loaded: LiveWallpaperPluginSettings["panel
   const defaults = defaultPanelEffects();
   const panels: Record<string, PanelEffect> = {};
 
+  // "editor" covered every kind of tab before it was split per view type.
+  const legacyEditor = loaded?.panels?.editor;
+  const inherits = new Set(["notes", "canvasBoard", "otherViews"]);
+
   for (const region of PANEL_REGIONS) {
-    const saved = loaded?.panels?.[region.id];
+    const saved = loaded?.panels?.[region.id] ?? (inherits.has(region.id) ? legacyEditor : undefined);
     panels[region.id] = saved
       ? { ...defaults[region.id], ...saved }
       : { ...defaults[region.id] };
   }
+
+  const fileRules = (loaded?.fileRules ?? [])
+    .filter((rule): rule is FileRule => typeof rule?.pattern === "string")
+    .map((rule) => ({ ...defaultFileRule(), ...rule }));
 
   return {
     enabled: loaded?.enabled ?? false,
     forceTransparentUI: loaded?.forceTransparentUI ?? true,
     tintColor: loaded?.tintColor ?? "#000000",
     panels,
+    fileRules,
   };
 }

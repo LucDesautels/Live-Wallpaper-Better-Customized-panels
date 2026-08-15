@@ -48,7 +48,10 @@ Each area below has its own **blur radius**, **tint opacity**, **brightness** an
 
 | Area | Selector it targets | Default blur |
 | --- | --- | --- |
-| Note area (canvas) | `.workspace-split.mod-root .workspace-leaf-content` | 0 px |
+| Markdown notes | `.workspace-split.mod-root .workspace-leaf-content[data-type="markdown"]` | 0 px |
+| Canvas board background | `.workspace-split.mod-root .canvas-wrapper` | 0 px |
+| Canvas cards (nodes) | `.workspace-split.mod-root .canvas-node-container` | 8 px |
+| Other views (PDF, graph, bases…) | `…​.workspace-leaf-content:not([data-type="markdown"]):not([data-type="canvas"])` | 0 px |
 | Tab bar | `.workspace-split.mod-root .workspace-tab-header-container` | 4 px |
 | Window title bar | `.titlebar` | 4 px |
 | Left ribbon (icon bar) | `.workspace-ribbon.mod-left` | 8 px |
@@ -75,6 +78,26 @@ How it works:
   top of the Panel effects tab) still applies underneath every area. Keep **base blur at 0** if you
   want areas set to `0px` to stay sharp.
 - Turning an area off leaves it without a tint or blur of its own.
+
+### Per-file overrides
+
+Under the areas there is a **Per-file overrides** list. Each rule matches an open file by its
+vault-relative path and replaces the area settings for that tab, so the defaults above stay the
+"new document" look while individual files can differ:
+
+| Pattern | Matches |
+| --- | --- |
+| `Work/Dashboard.canvas` | that one file |
+| `Work/` | every file in that folder |
+| `*.canvas` | every file of that type |
+| `Log.md` | that file name in any folder |
+
+- The **first matching rule wins**, so put the specific ones above the broad ones.
+- On a canvas the override lands on the **cards**; the board keeps its own area setting.
+- Rules apply to tabs in the main area, and can be switched off without deleting them.
+
+The plugin stamps a `data-lw-rule` attribute on the matching tab (Obsidian exposes no path
+attribute of its own) and the generated CSS targets that.
 
 > **Performance:** every enabled area is a live GPU filter. With a video wallpaper on a weaker
 > machine, reduce the number of enabled areas or the blur radii if you notice the UI getting sluggish.
