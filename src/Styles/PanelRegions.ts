@@ -132,13 +132,47 @@ export const PANEL_REGIONS: PanelRegionDef[] = [
   },
 ];
 
+/** Which surface of a matched tab a file rule replaces. */
+export type FileRuleTarget = "view" | "canvasBoard" | "canvasCards";
+
+export const FILE_RULE_TARGETS: Record<FileRuleTarget, string> = {
+  view: "Whole view (and canvas cards)",
+  canvasBoard: "Canvas board only",
+  canvasCards: "Canvas cards only",
+};
+
 /** A per-file override, matched against the vault-relative path of the open file. */
 export interface FileRule extends PanelEffect {
   pattern: string;
+  target: FileRuleTarget;
 }
 
 export function defaultFileRule(): FileRule {
-  return { pattern: "", enabled: true, blur: 8, opacity: 55, brightness: 100, contrast: 100 };
+  return { pattern: "", enabled: true, target: "view", blur: 8, opacity: 55, brightness: 100, contrast: 100 };
+}
+
+/**
+ * An area the user captured with the element picker, targeting any element in
+ * the interface rather than one of the built-in regions.
+ */
+export interface CustomRegion extends PanelEffect {
+  name: string;
+  selector: string;
+  /** Leave the element's own colour alone and only add the backdrop filter. */
+  keepOwnBackground: boolean;
+}
+
+export function defaultCustomRegion(name: string,selector: string): CustomRegion {
+  return {
+    name,
+    selector,
+    enabled: true,
+    keepOwnBackground: false,
+    blur: 8,
+    opacity: 55,
+    brightness: 100,
+    contrast: 100,
+  };
 }
 
 export function defaultPanelEffects(): Record<string, PanelEffect> {

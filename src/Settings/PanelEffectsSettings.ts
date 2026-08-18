@@ -1,8 +1,8 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
 import type LiveWallpaperPlugin from "../main";
-import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule } from "../Styles/PanelRegions";
-import type { PanelEffect, PanelRegionDef } from "../Styles/PanelRegions";
-import { applyPanelEffects, removePanelEffects, normalizePanelEffects, tagFileRules } from "../Styles/PanelEffects";
+import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule, defaultCustomRegion, FILE_RULE_TARGETS } from "../Styles/PanelRegions";
+import type { PanelEffect, PanelRegionDef, FileRuleTarget, CustomRegion } from "../Styles/PanelRegions";
+import { applyPanelEffects, removePanelEffects, normalizePanelEffects, tagFileRules, isValidSelector } from "../Styles/PanelEffects";
 import WallpaperApplier from "../Wallpaper/WallpaperApplier";
 
 type PanelField = "blur" | "opacity" | "brightness" | "contrast";
@@ -177,6 +177,7 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
       this.renderRegion(containerEl, region);
     }
 
+    this.renderCustomRegions(containerEl);
     this.renderFileRules(containerEl);
   }
 
@@ -293,6 +294,151 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
     }
   }
 
+  private renderCustomRegions(containerEl: HTMLElement) {
+    const config = this.plugin.settings.panelEffects;
+
+    new Setting(containerEl).setName("Custom areas").setHeading();
+
+    containerEl.createEl("p", {
+      cls: "live-wallpaper-panel-intro",
+      text:
+        "Anything the built-in areas do not cover — calendar events, kanban columns, plugin panes. " +
+        "Use the picker to point at it instead of writing CSS: the settings window closes, you hover the part you want, " +
+        "arrow up/down to grow or shrink the selection, then click to capture it.",
+    });
+
+    new Setting(containerEl)
+      .setName("Pick an element")
+      .setDesc("Also available as the \"Pick an element to style\" command, so you can give it a hotkey.")
+      .addButton((btn) => {
+        btn
+          .setButtonText("Start picking")
+          .setIcon("crosshair")
+          .setCta()
+          .onClick(() => {
+            this.plugin.startElementPicker();
+          });
+      });
+
+    config.customRegions.forEach((region, index) => {
+      this.renderCustomRegion(containerEl, region, index);
+    });
+
+    if (config.customRegions.length === 0) {
+      containerEl.createEl("p", {
+        cls: "live-wallpaper-panel-intro",
+        text: "No custom areas yet.",
+      });
+    }
+  }
+
+  private renderCustomRegion(containerEl: HTMLElement,region: CustomRegion,index: number) {
+    const config = this.plugin.settings.panelEffects;
+    const key = `custom:${index}`;
+
+    const details = containerEl.createEl("details", { cls: "live-wallpaper-panel-region" });
+    details.open = this.openRegions.has(key);
+    details.addEventListener("toggle", () => {
+      if (details.open) this.openRegions.add(key);
+      else this.openRegions.delete(key);
+    });
+
+    const summary = details.createEl("summary", { cls: "live-wallpaper-panel-summary" });
+    const title = summary.createSpan({
+      cls: "live-wallpaper-panel-title",
+      text: region.name || region.selector,
+    });
+    const summaryValues = summary.createSpan({
+      cls: "live-wallpaper-panel-values",
+      text: this.summaryText(region),
+    });
+
+    const body = details.createDiv({ cls: "live-wallpaper-panel-body" });
+
+    new Setting(body)
+      .setName("Name")
+      .setDesc("Only used to recognise this area in the list.")
+      .addText((text) => {
+        text.setValue(region.name).onChange(async (value) => {
+          region.name = value;
+          title.setText(value || region.selector);
+          this.plugin.debouncedSave();
+        });
+      })
+      .addExtraButton((btn) => {
+        btn
+          .setIcon("cross")
+          .setTooltip("Remove this area")
+          .onClick(async () => {
+            config.customRegions.splice(index, 1);
+            this.openRegions.delete(key);
+            this.refresh();
+            this.display();
+          });
+      });
+
+    const selectorSetting = new Setting(body)
+      .setName("CSS selector")
+      .setDesc("Captured by the picker. Edit it if you want to widen or narrow what it covers.");
+
+    const status = selectorSetting.descEl.createDiv({ cls: "live-wallpaper-selector-status" });
+    const updateStatus = () => {
+      const value = region.selector.trim();
+      const valid = isValidSelector(value);
+      status.toggleClass("is-invalid", !valid);
+      if (!valid) {
+        status.setText("Not a valid CSS selector — this area is skipped.");
+        return;
+      }
+      let count = 0;
+      try {
+        count = activeDocument.querySelectorAll(value).length;
+      } 
+      catch {
+        count = 0;
+      }
+      status.setText(`Matches ${count} element${count === 1 ? "" : "s"} on screen right now.`);
+    };
+
+    selectorSetting.addText((text) => {
+      text
+        .setPlaceholder(".fc-event")
+        .setValue(region.selector)
+        .onChange(async (value) => {
+          region.selector = value;
+          updateStatus();
+          this.refresh();
+        });
+      text.inputEl.addClass("live-wallpaper-selector-input");
+    });
+    updateStatus();
+
+    new Setting(body)
+      .setName("Area active")
+      .setDesc("Turn off to keep the area around without applying it.")
+      .addToggle((toggle) => {
+        toggle.setValue(region.enabled).onChange(async (value) => {
+          region.enabled = value;
+          summaryValues.setText(this.summaryText(region));
+          this.refresh();
+        });
+      });
+
+    new Setting(body)
+      .setName("Keep the element's own colour")
+      .setDesc(
+        "Adds the blur without repainting the background — use this for things that are already coloured, like calendar events, so they keep their colour."
+      )
+      .addToggle((toggle) => {
+        toggle.setValue(region.keepOwnBackground).onChange(async (value) => {
+          region.keepOwnBackground = value;
+          this.refresh();
+        });
+      });
+
+    this.renderSliders(body, region, summaryValues);
+  }
+
   private renderFileRules(containerEl: HTMLElement) {
     const config = this.plugin.settings.panelEffects;
 
@@ -364,6 +510,19 @@ export class PanelEffectsSettingsTab extends PluginSettingTab {
               this.openRegions.delete(key);
               this.refresh();
               this.display();
+            });
+        });
+
+      new Setting(body)
+        .setName("Applies to")
+        .setDesc("Which surface of the matched file this rule replaces.")
+        .addDropdown((dropdown) => {
+          dropdown
+            .addOptions(FILE_RULE_TARGETS)
+            .setValue(rule.target)
+            .onChange(async (value) => {
+              rule.target = value as FileRuleTarget;
+              this.refresh();
             });
         });
 

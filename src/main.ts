@@ -2,8 +2,9 @@ import { LoadOrUnloadChanges } from './Styles/TextArenaStyles';
 import { toggleModalStyles, RemoveModalStyles } from './Styles/ModalStyles';
 import { applyBackgroundColor, clearBackgroundColor } from './Styles/BackgroundColor';
 import { applyPanelEffects, removePanelEffects, normalizePanelEffects, backdropModeEnabled, tagFileRules, clearFileRuleTags } from './Styles/PanelEffects';
-import { defaultPanelEffects } from './Styles/PanelRegions';
-import type { PanelEffect, FileRule } from './Styles/PanelRegions';
+import { defaultPanelEffects, defaultCustomRegion } from './Styles/PanelRegions';
+import type { PanelEffect, FileRule, CustomRegion } from './Styles/PanelRegions';
+import { startElementPicker } from './Styles/ElementPicker';
 import { removeAllExcept, removeUnusedFilesInFolder,  } from './FilePicker/fileUtils';
 import { prependHistory, trimHistory } from './FilePicker/historyManager';
 import { getFileArrayBuffer } from './FilePicker/fileManager';
@@ -13,7 +14,7 @@ import { waitForMediaDimensions, UpdatePaths } from './Wallpaper/mediaUtils';
 import { removeExistingWallpaperElements, createWallpaperContainer, ChangeWallpaperContainer } from './Wallpaper/wallpaperDom';
 import { createMediaElement } from './Wallpaper/wallpaperMedia';
 import ApplyManager from './Wallpaper/WallpaperApplier';
-import { Plugin } from 'obsidian';
+import { Plugin, Notice } from 'obsidian';
 import { LiveWallpaperSettingManager } from './Settings/SettingsManager'
 import SettingsUtils from './Settings/SettingsUtils'
 import Scheduler from './Scheduler';
@@ -71,6 +72,7 @@ export interface PanelEffectsSettings {
   tintColor: string;
   panels: Record<string, PanelEffect>;
   fileRules: FileRule[];
+  customRegions: CustomRegion[];
 }
 export interface HistoryEntry {
   path: string;
@@ -138,6 +140,7 @@ export const DEFAULT_SETTINGS: LiveWallpaperPluginSettings = {
     tintColor: "#000000",
     panels: defaultPanelEffects(),
     fileRules: [],
+    customRegions: [],
   },
 
   modalStyle: {
@@ -190,6 +193,14 @@ export default class LiveWallpaperPlugin extends Plugin {
     this.settings.currentWallpaper = await WallpaperConfigUtils.GetCurrentConfig(this);
 
     this.addSettingTab(new LiveWallpaperSettingManager(this.app, this));
+
+    this.addCommand({
+      id: 'pick-element',
+      name: 'Pick an element to style',
+      callback: () => {
+        this.startElementPicker();
+      },
+    });
     
     this.windows.add(window);
     this.app.workspace.iterateAllLeaves((leaf) => {
@@ -465,6 +476,48 @@ export default class LiveWallpaperPlugin extends Plugin {
       alert("Could not import wallpaper folder.");
       console.error(error);
     }
+  }
+
+  /**
+   * Point-and-click capture: whatever the user clicks becomes a custom area in
+   * the panel effects settings, tuned with the same sliders as everything else.
+   */
+  public startElementPicker() {
+    if (!this.settings.panelEffects.enabled) {
+      new Notice("Turn on per-panel effects first: Settings → Live Background → Panel effects.", 6000);
+      return;
+    }
+
+    const settingWindow = (this.app as unknown as { setting?: { close?: () => void } }).setting;
+    settingWindow?.close?.();
+
+    const win = typeof activeWindow !== 'undefined' ? activeWindow : window;
+    new Notice("Hover the part you want to style, then click it. Arrow up/down widens or narrows the selection, Esc cancels.", 6000);
+
+    startElementPicker(win, (picked) => {
+      void this.addCustomRegion(picked.selector, picked.label, picked.matches);
+    });
+  }
+
+  private async addCustomRegion(selector: string,label: string,matches: number) {
+    this.settings.panelEffects.customRegions.push(defaultCustomRegion(label, selector));
+    await this.saveSettings();
+
+    for (const win of this.windows) {
+      applyPanelEffects(win.document, this.settings);
+    }
+
+    try {
+      await navigator.clipboard.writeText(selector);
+    } 
+    catch (e) {
+      console.error("Live Wallpaper Plugin – could not copy selector to clipboard:", e);
+    }
+
+    new Notice(
+      `Added custom area ${selector} (${matches} on screen). Copied to clipboard — tune it under Panel effects.`,
+      8000
+    );
   }
 
   public startDayNightWatcher() {

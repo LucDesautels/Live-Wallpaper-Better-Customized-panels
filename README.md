@@ -79,6 +79,28 @@ How it works:
   want areas set to `0px` to stay sharp.
 - Turning an area off leaves it without a tint or blur of its own.
 
+### Custom areas (element picker)
+
+The built-in areas cover Obsidian's own interface. For anything else — TaskNotes calendar events,
+kanban columns, any plugin's pane — capture it by pointing at it:
+
+1. Run **Live Background: pick an element to style** from the command palette (give it a hotkey in
+   *Settings → Hotkeys* if you use it often), or press **Start picking** in the Panel effects tab.
+2. The settings window closes and a highlight follows your cursor.
+3. **↑** widens the selection to the surrounding box, **↓** narrows it back — this is how you choose
+   a single card versus the whole column. The hint bar shows how many elements the current selection
+   matches on screen.
+4. **Click** to capture it. **Esc** cancels.
+
+The captured area is added to **Custom areas** with the usual blur/tint/brightness/contrast sliders,
+and the selector is copied to your clipboard. State classes such as `is-active` or `is-dragging` are
+stripped, so capturing one calendar event styles all of them. The selector stays editable, with a
+live "matches N elements on screen" readout so you can tell whether it covers what you meant.
+
+**Keep the element's own colour** adds only the blur and leaves the background alone — use it for
+things that are already coloured, like calendar events, so they keep their colour instead of being
+repainted with the tint.
+
 ### Per-file overrides
 
 Under the areas there is a **Per-file overrides** list. Each rule matches an open file by its
@@ -92,8 +114,17 @@ vault-relative path and replaces the area settings for that tab, so the defaults
 | `*.canvas` | every file of that type |
 | `Log.md` | that file name in any folder |
 
-- The **first matching rule wins**, so put the specific ones above the broad ones.
-- On a canvas the override lands on the **cards**; the board keeps its own area setting.
+Each rule also has an **Applies to** setting:
+
+| Applies to | Effect |
+| --- | --- |
+| Whole view (and canvas cards) | the note surface, or a canvas's cards |
+| Canvas board only | just the board behind the cards |
+| Canvas cards only | just the cards |
+
+- The **first matching rule wins per target**, so one rule can set a canvas's board while another
+  sets its cards. Put specific patterns above broad ones.
+- A "whole view" rule lands on a canvas's **cards** rather than the tab, so the tint is not applied twice.
 - Rules apply to tabs in the main area, and can be switched off without deleting them.
 
 The plugin stamps a `data-lw-rule` attribute on the matching tab (Obsidian exposes no path

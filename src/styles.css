@@ -146,3 +146,57 @@ body.is-mobile .menu{
   min-width: 3.2rem;
   text-align: right;
 }
+body.live-wallpaper-picking,
+body.live-wallpaper-picking * {
+  cursor: crosshair !important;
+}
+
+#live-wallpaper-picker-box {
+  position: fixed;
+  top: var(--lw-pick-top, 0);
+  left: var(--lw-pick-left, 0);
+  width: var(--lw-pick-width, 0);
+  height: var(--lw-pick-height, 0);
+  border: 2px solid var(--color-accent, #7c8cff);
+  background-color: rgba(125, 140, 255, 0.18);
+  border-radius: var(--radius-s);
+  pointer-events: none;
+  z-index: 2147483646;
+}
+
+#live-wallpaper-picker-hint {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  padding: 10px 14px;
+  border-radius: var(--radius-m);
+  background-color: rgba(0, 0, 0, 0.9);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  z-index: 2147483647;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+.live-wallpaper-picker-selector {
+  font-family: var(--font-monospace, monospace);
+  font-weight: bold;
+  word-break: break-all;
+}
+
+.live-wallpaper-picker-meta,
+.live-wallpaper-picker-keys {
+  opacity: 0.7;
+}
+
+.live-wallpaper-selector-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.live-wallpaper-selector-status.is-invalid {
+  color: var(--text-error);
+}

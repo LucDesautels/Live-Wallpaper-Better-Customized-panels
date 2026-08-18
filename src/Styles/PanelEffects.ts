@@ -1,7 +1,7 @@
 import type LiveWallpaperPlugin from "../main";
 import type { LiveWallpaperPluginSettings } from "../main";
-import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule } from "./PanelRegions";
-import type { PanelEffect, FileRule } from "./PanelRegions";
+import { PANEL_REGIONS, defaultPanelEffects, defaultFileRule, defaultCustomRegion } from "./PanelRegions";
+import type { PanelEffect, FileRule, FileRuleTarget, CustomRegion } from "./PanelRegions";
 
 export const PANEL_STYLE_ID = "live-wallpaper-panel-effects";
 export const PANEL_BODY_CLASS = "live-wallpaper-panels";
@@ -134,11 +134,31 @@ export function matchesPattern(path: string, pattern: string): boolean {
   return !pat.includes("/") && name === pat;
 }
 
-/** Index of the first rule matching the path, or -1. Earlier rules win. */
-export function findMatchingRule(settings: LiveWallpaperPluginSettings,path: string | undefined): number {
+const RULE_TARGETS: FileRuleTarget[] = ["view", "canvasBoard", "canvasCards"];
+
+/** A "whole view" rule also owns the cards, so both targets can resolve to it. */
+function ruleCovers(rule: FileRule, target: FileRuleTarget): boolean {
+  if (rule.target === target) return true;
+  return rule.target === "view" && target === "canvasCards";
+}
+
+/**
+ * Indices of the rules that win for this path — at most one per target, first
+ * match wins within each. Returned as the whitespace-separated word list that
+ * the [attr~="n"] selectors match against.
+ */
+export function findMatchingRules(settings: LiveWallpaperPluginSettings,path: string | undefined): number[] {
   const rules = settings.panelEffects?.fileRules;
-  if (!path || !rules) return -1;
-  return rules.findIndex((rule) => rule.enabled && matchesPattern(path, rule.pattern));
+  if (!path || !rules) return [];
+
+  const winners = new Set<number>();
+  for (const target of RULE_TARGETS) {
+    const index = rules.findIndex(
+      (rule) => rule.enabled && ruleCovers(rule, target) && matchesPattern(path, rule.pattern)
+    );
+    if (index >= 0) winners.add(index);
+  }
+  return [...winners].sort((a, b) => a - b);
 }
 
 /**
@@ -154,9 +174,9 @@ export function tagFileRules(plugin: LiveWallpaperPlugin) {
     if (!container) return;
 
     const target = container.closest(".workspace-leaf-content") ?? container;
-    const index = active ? findMatchingRule(plugin.settings, view?.file?.path) : -1;
+    const matched = active ? findMatchingRules(plugin.settings, view?.file?.path) : [];
 
-    if (index >= 0) target.setAttribute(FILE_RULE_ATTR, String(index));
+    if (matched.length > 0) target.setAttribute(FILE_RULE_ATTR, matched.join(" "));
     else target.removeAttribute(FILE_RULE_ATTR);
   });
 }
@@ -167,6 +187,42 @@ export function clearFileRuleTags(doc: Document) {
   });
 }
 
+export function isValidSelector(selector: string): boolean {
+  const value = selector.trim();
+  if (!value) return false;
+  try {
+    document.createDocumentFragment().querySelector(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildCustomRegionCss(regions: CustomRegion[],tint: [number, number, number]): string[] {
+  const blocks: string[] = [];
+
+  for (const region of regions) {
+    if (!region.enabled || !isValidSelector(region.selector)) continue;
+
+    // Same extra body class as file rules, so a captured element outranks the
+    // built-in region it happens to sit inside.
+    const selector = `body.${PANEL_BODY_CLASS}.live-wallpaper-active ${region.selector.trim()}`;
+    const filter = buildFilter(region);
+    const alpha = clamp(region.opacity, 0, 100, 0) / 100;
+    const background = region.keepOwnBackground
+      ? ""
+      : `
+  background-color: rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha}) !important;`;
+
+    blocks.push(`${selector} {${background}
+  -webkit-backdrop-filter: ${filter} !important;
+  backdrop-filter: ${filter} !important;
+}`);
+  }
+
+  return blocks;
+}
+
 function buildFileRuleCss(rules: FileRule[],tint: [number, number, number]): string[] {
   const blocks: string[] = [];
 
@@ -174,14 +230,24 @@ function buildFileRuleCss(rules: FileRule[],tint: [number, number, number]): str
     if (!rule.enabled || !rule.pattern.trim()) return;
 
     // The extra body class outranks every region rule on the same element.
-    const base = `body.${PANEL_BODY_CLASS}.live-wallpaper-active ${RULE_ROOT}[${FILE_RULE_ATTR}="${index}"]`;
+    const base = `body.${PANEL_BODY_CLASS}.live-wallpaper-active ${RULE_ROOT}[${FILE_RULE_ATTR}~="${index}"]`;
     const filter = buildFilter(rule);
     const alpha = clamp(rule.opacity, 0, 100, 0) / 100;
+    const selectors: string[] = [];
 
-    // On a canvas the cards are the surface being read, so the rule lands on
-    // them instead of the tab as a whole. Tinting both would double up.
-    blocks.push(`${base}:not([data-type="canvas"]),
-${base} .canvas-node-container {
+    // A canvas paints through its board and cards, never the tab itself, so a
+    // "whole view" rule lands on the cards there instead of tinting twice.
+    if (rule.target === "view") {
+      selectors.push(`${base}:not([data-type="canvas"])`, `${base} .canvas-node-container`);
+    }
+    if (rule.target === "canvasBoard") {
+      selectors.push(`${base} .canvas-wrapper`);
+    }
+    if (rule.target === "canvasCards") {
+      selectors.push(`${base} .canvas-node-container`);
+    }
+
+    blocks.push(`${selectors.join(",\n")} {
   background-color: rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha}) !important;
   -webkit-backdrop-filter: ${filter} !important;
   backdrop-filter: ${filter} !important;
@@ -216,7 +282,8 @@ export function buildPanelEffectsCss(settings: LiveWallpaperPluginSettings): str
     blocks.push(buildRegionRule(region.selectors, panel, tint));
   }
 
-  // Emitted last so a file rule wins any specificity tie with its region.
+  // Emitted after the built-in regions so both win any specificity tie.
+  blocks.push(...buildCustomRegionCss(config.customRegions || [], tint));
   blocks.push(...buildFileRuleCss(config.fileRules || [], tint));
 
   return blocks.join("\n\n");
@@ -268,11 +335,16 @@ export function normalizePanelEffects(loaded: LiveWallpaperPluginSettings["panel
     .filter((rule): rule is FileRule => typeof rule?.pattern === "string")
     .map((rule) => ({ ...defaultFileRule(), ...rule }));
 
+  const customRegions = (loaded?.customRegions ?? [])
+    .filter((region): region is CustomRegion => typeof region?.selector === "string")
+    .map((region) => ({ ...defaultCustomRegion(region.name ?? "", region.selector), ...region }));
+
   return {
     enabled: loaded?.enabled ?? false,
     forceTransparentUI: loaded?.forceTransparentUI ?? true,
     tintColor: loaded?.tintColor ?? "#000000",
     panels,
     fileRules,
+    customRegions,
   };
 }
